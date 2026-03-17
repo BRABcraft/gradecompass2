@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IndexedDB Exporter</title>
+<style>
+  body { font-family: Arial; padding: 20px; background: #111; color: #eee; }
+  h1 { margin-bottom: 10px; }
+  .db { margin-bottom: 20px; padding: 10px; border: 1px solid #444; border-radius: 8px; }
+  .store { margin-top: 10px; padding: 10px; background: #1a1a1a; border-radius: 6px; }
+  button { margin-top: 5px; padding: 5px 10px; cursor: pointer; }
+  pre { max-height: 200px; overflow: auto; background: #000; padding: 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<h1>IndexedDB Exporter</h1>
+<button onclick="loadDBs()">Load Databases</button>
+
+<div id="output"></div>
+
+<script>
+async function loadDBs() {
+  const output = document.getElementById("output");
+  output.innerHTML = "Loading...";
+
+  if (!indexedDB.databases) {
+    output.innerHTML = "indexedDB.databases() not supported.";
+    return;
+  }
+
+  const dbs = await indexedDB.databases();
+  output.innerHTML = "";
+
+  for (const dbInfo of dbs) {
+    const dbDiv = document.createElement("div");
+    dbDiv.className = "db";
+    dbDiv.innerHTML = `<h2>DB: ${dbInfo.name}</h2>`;
+    output.appendChild(dbDiv);
+
+    const req = indexedDB.open(dbInfo.name);
+
+    req.onsuccess = () => {
+      const db = req.result;
+
+      for (const storeName of db.objectStoreNames) {
+        const storeDiv = document.createElement("div");
+        storeDiv.className = "store";
+        storeDiv.innerHTML = `<strong>Store: ${storeName}</strong><br>`;
+        dbDiv.appendChild(storeDiv);
+
+        const tx = db.transaction(storeName, "readonly");
+        const store = tx.objectStore(storeName);
+
+        const getReq = store.getAll();
+
+        getReq.onsuccess = () => {
+          const data = getReq.result;
+
+          const pre = document.createElement("pre");
+          pre.textContent = JSON.stringify(data, null, 2);
+
+          const btn = document.createElement("button");
+          btn.textContent = "Download JSON";
+          btn.onclick = () => downloadJSON(dbInfo.name, storeName, data);
+
+          storeDiv.appendChild(btn);
+          storeDiv.appendChild(pre);
+        };
+
+        getReq.onerror = () => {
+          storeDiv.innerHTML += "<div style='color:red;'>Failed to read</div>";
+        };
+      }
+    };
+
+    req.onerror = () => {
+      dbDiv.innerHTML += "<div style='color:red;'>Failed to open DB</div>";
+    };
+  }
+}
+
+function downloadJSON(dbName, storeName, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${dbName}_${storeName}.json`;
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+</script>
+
+</body>
+</html>
